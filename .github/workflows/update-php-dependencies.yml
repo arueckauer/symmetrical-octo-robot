@@ -147,5 +147,4 @@ jobs:
           add-paths: 'composer.json,composer.lock,apps/mock/composer.json,apps/mock/composer.lock'
           title: "Chore: PHP dependencies update (${{ env.DATE_LONG }})"
           body-path: pr-message.txt
-          reviewers: arueckauer
           labels: dependencies
