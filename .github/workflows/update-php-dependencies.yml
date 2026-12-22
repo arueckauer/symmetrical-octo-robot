@@ -102,28 +102,16 @@ jobs:
 
       - name: Prepare changelogs
         run: |
-          MAIN_CHANGELOG="_no_changes_"
-          MOCK_CHANGELOG="_no_changes_"
-          MAIN_OUTDATED="_none_"
-          MOCK_OUTDATED="_none_"
-          if [ -s main.changelog ]; then
-            MAIN_CHANGELOG="$(awk '{printf "%s\\n", $0}' main.changelog)"
-          fi
-          if [ -s mock.changelog ]; then
-            MOCK_CHANGELOG="$(awk '{printf "%s\\n", $0}' mock.changelog)"
-          fi
-          if [ -s main.outdated ]; then
-            MAIN_OUTDATED="$(awk '{printf "%s\\n", $0}' main.outdated)"
-          fi
-          if [ -s mock.outdated ]; then
-            MOCK_OUTDATED="$(awk '{printf "%s\\n", $0}' mock.outdated)"
-          fi
-          sed \
-            -e "s|{{backend_app_changes}}|${MAIN_CHANGELOG}|g" \
-            -e "s|{{mock_app_changes}}|${MOCK_CHANGELOG}|g" \
-            -e "s|{{backend_app_outdated}}|${MAIN_OUTDATED}|g" \
-            -e "s|{{mock_app_outdated}}|${MOCK_OUTDATED}|g" \
-            .github/workflows/update-php-dependencies/pr-message-template.txt > pr-message.txt
+          content_or() {
+            if [ -s "$1" ]; then cat "$1"; else echo "$2"; fi
+          }
+          # Quoted replacements are inserted literally, so constraints like "^1.0 || ^2.0" are safe
+          BODY="$(cat .github/workflows/update-php-dependencies/pr-message-template.txt)"
+          BODY="${BODY//"{{backend_app_changes}}"/"$(content_or main.changelog _no_changes_)"}"
+          BODY="${BODY//"{{mock_app_changes}}"/"$(content_or mock.changelog _no_changes_)"}"
+          BODY="${BODY//"{{backend_app_outdated}}"/"$(content_or main.outdated _none_)"}"
+          BODY="${BODY//"{{mock_app_outdated}}"/"$(content_or mock.outdated _none_)"}"
+          printf '%s\n' "$BODY" > pr-message.txt
 
       - name: Clean up temp files
         run: |
