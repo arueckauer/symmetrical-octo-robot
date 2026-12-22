@@ -1,0 +1,151 @@
+name: Update PHP Dependencies
+
+on:
+  schedule:
+    - cron: '0 6 * * 4' # Run at 6:00 AM CET every Thursday
+      timezone: Europe/Zurich
+  workflow_dispatch:
+
+jobs:
+  update-dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GIT_AUTHOR_NAME: GitHub Actions
+      GIT_AUTHOR_EMAIL: developers@intelliact.ch
+      GIT_COMMITTER_NAME: GitHub Actions
+      GIT_COMMITTER_EMAIL: developers@intelliact.ch
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          token: ${{ secrets.PAT_GITHUB_ACTIONS }}
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+          tools: composer
+          ini-values: date.timezone=Europe/Zurich
+
+      - name: Set up safe Bash environment
+        run: |
+          set -euo pipefail
+          set -x
+
+      ##################################################
+      # Main app
+      ##################################################
+
+      - name: Update dependencies in main app
+        run: composer u -W && composer bump && composer u --lock
+        working-directory: .
+
+      - name: Generate main app diff
+        id: main_diff
+        run: |
+          git diff composer.json > main.diff
+          php .github/workflows/update-php-dependencies/diff-2-commit-message-entry.php main.diff > main.changelog
+
+      - name: Commit main app changes
+        run: |
+          if git diff --quiet composer.json composer.lock; then
+            echo "No changes in main app"
+          else
+            git add composer.json composer.lock
+            git commit -m "$(cat .github/workflows/update-php-dependencies/commit-message-template.txt; cat main.changelog)"
+          fi
+
+      - name: List remaining outdated dependencies in main app
+        run: |
+          composer outdated --direct --locked --format=json > outdated.json
+          jq -r '.locked[] | "- \(.name): \(.version) -> \(.latest)"' outdated.json > main.outdated
+          rm outdated.json
+        working-directory: .
+
+      ##################################################
+      # Mock app
+      ##################################################
+
+      - name: Update dependencies in mock app
+        run: composer u -W && composer bump && composer u --lock
+        working-directory: apps/mock
+
+      - name: Generate mock app diff
+        id: mock_diff
+        run: |
+            git diff apps/mock/composer.json > mock.diff
+            php .github/workflows/update-php-dependencies/diff-2-commit-message-entry.php mock.diff > mock.changelog
+
+      - name: Commit mock app changes
+        run: |
+          if git diff --quiet apps/mock/composer.json apps/mock/composer.lock; then
+            echo "No changes in mock app"
+          else
+            git add apps/mock/composer.json apps/mock/composer.lock
+            git commit -m "$(cat .github/workflows/update-php-dependencies/commit-message-template.txt; cat mock.changelog)"
+          fi
+
+      - name: List remaining outdated dependencies in mock app
+        run: |
+          composer outdated --direct --locked --format=json > outdated.json
+          jq -r '.locked[] | "- \(.name): \(.version) -> \(.latest)"' outdated.json > ../../mock.outdated
+          rm outdated.json
+        working-directory: apps/mock
+
+      ##################################################
+      # Pull Request
+      ##################################################
+
+      - name: Prepare changelogs
+        run: |
+          MAIN_CHANGELOG="_no_changes_"
+          MOCK_CHANGELOG="_no_changes_"
+          MAIN_OUTDATED="_none_"
+          MOCK_OUTDATED="_none_"
+          if [ -s main.changelog ]; then
+            MAIN_CHANGELOG="$(awk '{printf "%s\\n", $0}' main.changelog)"
+          fi
+          if [ -s mock.changelog ]; then
+            MOCK_CHANGELOG="$(awk '{printf "%s\\n", $0}' mock.changelog)"
+          fi
+          if [ -s main.outdated ]; then
+            MAIN_OUTDATED="$(awk '{printf "%s\\n", $0}' main.outdated)"
+          fi
+          if [ -s mock.outdated ]; then
+            MOCK_OUTDATED="$(awk '{printf "%s\\n", $0}' mock.outdated)"
+          fi
+          sed \
+            -e "s|{{backend_app_changes}}|${MAIN_CHANGELOG}|g" \
+            -e "s|{{mock_app_changes}}|${MOCK_CHANGELOG}|g" \
+            -e "s|{{backend_app_outdated}}|${MAIN_OUTDATED}|g" \
+            -e "s|{{mock_app_outdated}}|${MOCK_OUTDATED}|g" \
+            .github/workflows/update-php-dependencies/pr-message-template.txt > pr-message.txt
+
+      - name: Clean up temp files
+        run: |
+          rm -f main.diff mock.diff main.changelog mock.changelog main.outdated mock.outdated
+          rm -rf vendor
+
+      - name: Set dates env
+        run: |
+          echo "DATE_SHORT=$(date +'%Y%m%d')" >> $GITHUB_ENV
+          echo "DATE_LONG=$(date +'%Y-%m-%d')" >> $GITHUB_ENV
+
+      - name: Push changes
+        run: |
+          git push origin HEAD:update-deps-${{ env.DATE_SHORT }}
+
+      - name: Create Pull Request
+        uses: peter-evans/create-pull-request@v8
+        with:
+          token: ${{ secrets.PAT_GITHUB_ACTIONS }}
+          branch: update-deps-${{ env.DATE_SHORT }}
+          add-paths: 'composer.json,composer.lock,apps/mock/composer.json,apps/mock/composer.lock'
+          title: "Chore: PHP dependencies update (${{ env.DATE_LONG }})"
+          body-path: pr-message.txt
+          reviewers: arueckauer
+          labels: dependencies

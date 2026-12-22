@@ -1,0 +1,32 @@
+{
+    "name": "arueckauer/symmetrical-octo-robot",
+    "type": "project",
+    "autoload": {
+        "psr-4": {
+            "Arueckauer\\SymmetricalOctoRobot\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Arueckauer\\SymmetricalOctoRobot\\Test\\": "tests/"
+        }
+    },
+    "authors": [
+        {
+            "name": "Andi Rückauer",
+            "email": "arueckauer@gmail.com"
+        }
+    ],
+    "require": {
+        "php": "^8.5",
+        "monolog/monolog": "^3.5",
+        "psr/log": "^3.0.2",
+        "symfony/console": "^7.3"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^12.5.8"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

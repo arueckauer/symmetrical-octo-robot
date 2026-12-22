@@ -1,0 +1,18 @@
+{
+    "name": "arueckauer/symmetrical-octo-robot-mock",
+    "type": "project",
+    "autoload": {
+        "psr-4": {
+            "Arueckauer\\SymmetricalOctoRobot\\Mock\\": "src/"
+        }
+    },
+    "require": {
+        "php": "^8.5",
+        "psr/log": "^2.0",
+        "ramsey/uuid": "^4.7.6",
+        "vlucas/phpdotenv": "^5.6"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
